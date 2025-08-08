@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>TapMine</title>
+<style>
+  body { background: #222; color: #eee; font-family: sans-serif; text-align: center; margin: 0; padding: 1em; }
+  h1 { margin-top: 0; }
+  nav { margin-bottom: 1em; }
+  nav button {
+    padding: 0.5em 1em; margin: 0 0.25em;
+    background: #444; border: none; color: white;
+    cursor: pointer; border-radius: 6px;
+  }
+  nav button.active { background: #666; }
+  #oreBox {
+    margin: 2em auto; width: 300px; height: 200px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 2em; font-weight: bold; cursor: pointer;
+    transition: transform 0.1s ease, background 0.3s;
+    border-radius: 1em;
+    user-select: none;
+  }
+  #oreBox.pop { transform: scale(1.1); }
+  #score { font-size: 2em; margin-top: 1em; }
+  #scale {
+    display: flex; margin: 2em auto; width: 90%;
+    justify-content: space-between; align-items: flex-end;
+  }
+  .segment {
+    flex: 1; margin: 0 2px; position: relative;
+    background: #444; border-radius: 4px;
+    height: 20px;
+  }
+  .segment.filled { background: #4caf50; }
+  .label {
+    position: absolute; top: -2.2em; left: 50%;
+    transform: translateX(-50%);
+    font-size: 0.8em; white-space: nowrap;
+  }
+  .num {
+    position: absolute; top: -1.2em; left: 50%;
+    transform: translateX(-50%);
+    font-size: 0.7em; color: #bbb;
+  }
+  table { width: 80%; margin: 1em auto; border-collapse: collapse; }
+  th, td { border: 1px solid #555; padding: 0.5em; }
+  th { background: #333; }
+</style>
+</head>
+<body>
+
+<h1>⛏ TapMine</h1>
+<nav>
+  <button id="tabCurrent" class="active">Current Ore</button>
+  <button id="tabProgress">Progress</button>
+</nav>
+
+<div id="tabContentCurrent">
+  <div id="oreBox">Stone</div>
+  <div id="score">Score: 0</div>
+  <div id="scale"></div>
+</div>
+
+<div id="tabContentProgress" style="display:none;">
+  <table>
+    <thead><tr><th>Ore</th><th>Progress</th><th>Score / Unlock</th></tr></thead>
+    <tbody id="progressTable"></tbody>
+  </table>
+</div>
+
+<audio id="hitSound" preload="auto">
+  <source src="data:audio/mpeg;base64,//uQZAAAAAAAAAAAAAAAAAAAAAAAWGluZwAAAA8AAAACAAACcQCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICC... (truncated)" type="audio/mpeg">
+</audio>
+
+<script>
+  const ores = [
+    { name: 'Stone', bg: '#888888', threshold: 0 },
+    { name: 'Iron', bg: '#bfbfbf', threshold: 10000 },
+    { name: 'Gold', bg: '#ffd700', threshold: 100000 },
+    { name: 'Lapis', bg: '#1e90ff', threshold: 1000000 },
+    { name: 'Diamond', bg: '#00ffff', threshold: 5000000 },
+    { name: 'Netherite', bg: '#4b3832', threshold: 15000000 },
+    { name: 'Bedrock', bg: '#555555', threshold: 100000000 }
+  ];
+
+  let score = 0, currentIdx = 0;
+  const oreBox = document.getElementById('oreBox');
+  const scoreEl = document.getElementById('score');
+  const hitSound = document.getElementById('hitSound');
+  const scaleDiv = document.getElementById('scale');
+  const progressTable = document.getElementById('progressTable');
+
+  // Create scale segments
+  ores.forEach((o, i) => {
+    const seg = document.createElement('div');
+    seg.className = 'segment';
+    seg.id = 'seg' + i;
+    const lbl = document.createElement('div');
+    lbl.className = 'label';
+    lbl.textContent = o.name;
+    const num = document.createElement('div');
+    num.className = 'num';
+    num.textContent = o.threshold.toLocaleString();
+    seg.appendChild(lbl);
+    seg.appendChild(num);
+    scaleDiv.appendChild(seg);
+  });
+
+  function updateScale() {
+    ores.forEach((o, i) => {
+      const seg = document.getElementById('seg' + i);
+      seg.classList.toggle('filled', score >= o.threshold);
+    });
+  }
+
+  function updateOre() {
+    for (let i = ores.length - 1; i >= 0; i--) {
+      if (score >= ores[i].threshold) {
+        currentIdx = i;
+        oreBox.textContent = ores[i].name;
+        oreBox.style.background = ores[i].bg;
+        break;
+      }
+    }
+  }
+
+  function updateProgressTable() {
+    progressTable.innerHTML = '';
+    ores.forEach(o => {
+      const row = document.createElement('tr');
+      const pct = Math.min(100, (score / o.threshold) * 100) || (o.threshold === 0 ? 100 : 0);
+      row.innerHTML = `
+        <td style="background:${o.bg};color:#fff;">${o.name}</td>
+        <td>${o.threshold === 0 ? 'Unlocked' : pct.toFixed(1) + '%'}</td>
+        <td>${score.toLocaleString()} / ${o.threshold.toLocaleString()}</td>
+      `;
+      progressTable.appendChild(row);
+    });
+  }
+
+  function clickOre() {
+    score++;
+    scoreEl.textContent = 'Score: ' + score.toLocaleString();
+    hitSound.currentTime = 0;
+    hitSound.play();
+    oreBox.classList.add('pop');
+    setTimeout(() => oreBox.classList.remove('pop'), 100);
+    updateOre();
+    updateScale();
+    updateProgressTable();
+  }
+
+  // Spacebar click
+  document.addEventListener('keydown', e => {
+    if (e.code === 'Space') {
+      e.preventDefault();
+      clickOre();
+    }
+  });
+
+  oreBox.onclick = clickOre;
+
+  // Tab switching
+  document.getElementById('tabCurrent').onclick = () => {
+    document.getElementById('tabCurrent').classList.add('active');
+    document.getElementById('tabProgress').classList.remove('active');
+    document.getElementById('tabContentCurrent').style.display = '';
+    document.getElementById('tabContentProgress').style.display = 'none';
+  };
+  document.getElementById('tabProgress').onclick = () => {
+    document.getElementById('tabProgress').classList.add('active');
+    document.getElementById('tabCurrent').classList.remove('active');
+    document.getElementById('tabContentCurrent').style.display = 'none';
+    document.getElementById('tabContentProgress').style.display = '';
+  };
+
+  // Init
+  oreBox.style.background = ores[0].bg;
+  updateScale();
+  updateProgressTable();
+</script>
+</body>
+</html>
+
